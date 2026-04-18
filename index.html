@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Storm Chase Radar</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="css/app.css" />
+</head>
+<body>
+  <div id="map" aria-label="Weather map"></div>
+
+  <header class="top-bar" role="banner">
+    <h1 class="brand">ChaseRadar<span class="chaser-badge" id="chaserBadge" hidden></span></h1>
+    <span class="status" id="statusLine" aria-live="polite">Loading…</span>
+  </header>
+
+  <nav class="controls" aria-label="Map layers">
+    <button type="button" class="ctrl-btn active" id="btnRadar" aria-pressed="true">Radar</button>
+    <button type="button" class="ctrl-btn active" id="btnAlerts" aria-pressed="true">Alerts</button>
+    <button type="button" class="ctrl-btn" id="btnOutlook" aria-pressed="false">D1 risk</button>
+    <button type="button" class="ctrl-btn" id="btnTorProb" aria-pressed="false" title="SPC Day 1 tornado probability">Tor %</button>
+    <button type="button" class="ctrl-btn" id="btnDay2" aria-pressed="false" title="SPC Day 2 categorical outlook">D2</button>
+    <button type="button" class="ctrl-btn" id="btnDay3" aria-pressed="false" title="SPC Day 3 categorical outlook">D3</button>
+    <button type="button" class="ctrl-btn" id="btnWind" aria-pressed="false">Wind</button>
+    <button type="button" class="ctrl-btn" id="btnChaser" aria-pressed="false" title="Only tornado/severe watches & warnings (+ flash flood warnings)">Filter</button>
+    <button type="button" class="ctrl-btn" id="btnProfile" aria-pressed="false" title="Chaser profile">Chaser</button>
+    <button type="button" class="ctrl-btn icon-only" id="btnLocate" title="My location">⌖</button>
+  </nav>
+
+  <div class="radar-panel" id="radarPanel">
+    <div class="radar-panel-top">
+      <button type="button" class="radar-drag-handle" id="radarDragHandle" aria-label="Drag radar panel" title="Drag to move">⋮⋮</button>
+      <span class="radar-panel-title">Radar controls</span>
+    </div>
+    <div class="radar-panel-body">
+      <label class="slider-label" for="radarOpacity">Radar opacity <span id="opacityVal">75%</span></label>
+      <input type="range" id="radarOpacity" min="0" max="100" value="75" />
+      <label class="slider-label" for="radarTimeSlider">Radar time <span id="radarFrameIdx">—</span></label>
+      <input type="range" id="radarTimeSlider" min="0" max="0" value="0" />
+      <p class="radar-timeline-hint" id="radarTimelineHint"></p>
+      <div class="radar-time">
+        <button type="button" id="btnLoop" class="small-btn">Loop</button>
+        <span id="radarTimeLabel" class="time-label">—</span>
+      </div>
+    </div>
+  </div>
+
+  <aside class="legend" id="legend" aria-label="Legend">
+    <div class="legend-section">
+      <h3>Reflectivity (dBZ)</h3>
+      <div class="dbz-bar" role="img" aria-label="Color scale from light rain to intense"></div>
+    </div>
+    <div class="legend-section">
+      <h3>SPC Day 1 risk</h3>
+      <ul class="risk-list" id="riskLegend"></ul>
+    </div>
+    <div class="legend-section">
+      <h3>Tor % (Day 1)</h3>
+      <p class="legend-hint">SPC tornado probability outlook. Use the <strong>Tor %</strong> toggle.</p>
+    </div>
+    <div class="legend-section">
+      <h3>Wind</h3>
+      <p class="legend-hint">Arrows point <strong>downwind</strong> (where air is moving).</p>
+    </div>
+  </aside>
+
+  <div class="sheet-backdrop" id="sheetBackdrop" aria-hidden="true"></div>
+  <aside class="bottom-sheet" id="bottomSheet" aria-hidden="true">
+    <div class="sheet-handle" id="sheetHandle" title="Drag down or tap outside to close"></div>
+    <div class="sheet-header">
+      <h2 id="sheetTitle">Details</h2>
+      <button type="button" class="sheet-close" id="sheetClose" aria-label="Close warning details">×</button>
+    </div>
+    <div class="sheet-body" id="sheetBody"></div>
+  </aside>
+
+  <div class="profile-backdrop" id="profileBackdrop" aria-hidden="true"></div>
+  <div class="profile-modal" id="profileModal" role="dialog" aria-labelledby="profileTitle" aria-modal="true" aria-hidden="true">
+    <div class="profile-card">
+      <div class="profile-header">
+        <h2 id="profileTitle">Register as a Chaser</h2>
+        <button type="button" class="sheet-close" id="profileClose" aria-label="Close profile">×</button>
+      </div>
+      <p class="profile-hint">Saved only on this device (browser storage). Used to show your call sign in the app.</p>
+      <form id="profileForm" class="profile-form">
+        <label class="profile-field">
+          <span>Display name</span>
+          <input type="text" id="profileName" name="displayName" autocomplete="nickname" maxlength="80" required placeholder="e.g. Alex" />
+        </label>
+        <label class="profile-field">
+          <span>Call sign / ID (optional)</span>
+          <input type="text" id="profileCallsign" name="callsign" autocomplete="off" maxlength="32" placeholder="e.g. WX0ABC" />
+        </label>
+        <label class="profile-field">
+          <span>Vehicle note (optional)</span>
+          <input type="text" id="profileVehicle" name="vehicle" autocomplete="off" maxlength="80" placeholder="e.g. Silver SUV — OK plate" />
+        </label>
+        <div class="profile-actions">
+          <button type="submit" class="ctrl-btn active" id="profileSave">Save profile</button>
+          <button type="button" class="ctrl-btn" id="profileClear">Clear</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <ul class="alert-list visible" id="alertList" aria-label="Active alerts"></ul>
+
+  <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js" crossorigin="anonymous"></script>
+  <script src="js/radarTiles.js"></script>
+  <script src="js/nwsAlerts.js"></script>
+  <script src="js/spcOutlook.js"></script>
+  <script src="js/windField.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
